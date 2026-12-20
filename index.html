@@ -144,7 +144,7 @@ body.p-pequeno{--fs:1.15}body.p-adulto{--fs:1.2}body.p-pequeno .tabs{display:non
       <b>Treino</b><span class="d">Tocar no piano com o clique</span></a>
   </div>
 </div>
-<div class="foot"><button type="button" class="btn alt" id="som">Testar o som</button><span>Sem som? Tire o iPad do modo silencioso e aumente o volume.</span><span class="ver">versão 6</span></div>
+<div class="foot"><button type="button" class="btn alt" id="som">Testar o som</button><span>Deve tocar quatro notas. Sem som? Aumente o volume do iPad.</span><span class="ver" id="ver">versão 7</span></div>
 </section>
 
 <!-- PASSO 1: CONHECER O TECLADO -->
@@ -490,10 +490,32 @@ window.addEventListener('error',function(e){try{var b=document.getElementById('e
 
   /* ---------- Som ---------- */
   var actx=null,master=null;
+  // No iPad, o som feito pelo programa (notas e cliques) fica mudo quando o aparelho está no modo silencioso, mas a voz não.
+  // Um áudio sem som tocando em laço faz o iPad tratar tudo como música, que ignora o modo silencioso.
+  var mudo=null,mudoOn=false;
+  function u16(v){return String.fromCharCode(v&255,(v>>8)&255)}
+  function u32(v){return String.fromCharCode(v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255)}
+  function manterSom(){
+    if(mudoOn)return;
+    try{
+      if(!mudo){
+        var n=4000,w='RIFF'+u32(36+n)+'WAVEfmt '+u32(16)+u16(1)+u16(1)+u32(8000)+u32(8000)+u16(1)+u16(8)+'data'+u32(n),i;
+        for(i=0;i<n;i++)w+='\x80';
+        mudo=document.createElement('audio');
+        mudo.setAttribute('x-webkit-airplay','deny');mudo.setAttribute('playsinline','');
+        mudo.loop=true;mudo.preload='auto';mudo.src='data:audio/wav;base64,'+btoa(w);
+      }
+      var pr=mudo.play();mudoOn=true;
+      if(pr&&pr.catch)pr.catch(function(){mudoOn=false});
+    }catch(e){mudoOn=false}
+  }
+  document.addEventListener('visibilitychange',function(){try{if(document.hidden&&mudo){mudo.pause();mudoOn=false}}catch(e){}});
+  function acordar(){try{if(actx&&actx.state!=='running')actx.resume()}catch(e){}}
   function audio(){
+    manterSom();
     try{
       if(!actx){var C=window.AudioContext||window.webkitAudioContext;if(C){actx=new C();master=actx.createGain();master.gain.value=0.9;master.connect(actx.destination)}}
-      if(actx&&actx.state==='suspended')actx.resume();
+      acordar();
     }catch(e){}
     // O iPad só libera a voz depois de uma fala iniciada por um toque
     if(vozOk&&!vozAberta){vozAberta=true;try{var u0=new SpeechSynthesisUtterance(' ');u0.volume=0;window.speechSynthesis.speak(u0)}catch(e){}}
@@ -517,7 +539,7 @@ window.addEventListener('error',function(e){try{var b=document.getElementById('e
   function falar(t){
     if(!vozOk||!st.voz||!t)return;
     try{
-      var sy=window.speechSynthesis,u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=0.9;
+      var sy=window.speechSynthesis,u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.rate=0.9;u.onend=acordar;u.onerror=acordar;
       sy.cancel();setTimeout(function(){try{sy.speak(u)}catch(e){}},70);
     }catch(e){}
   }
@@ -1165,6 +1187,10 @@ window.addEventListener('error',function(e){try{var b=document.getElementById('e
   $('som').addEventListener('click',function(){
     audio();if(!actx)return;
     var t=actx.currentTime+0.03;[28,30,32,35].forEach(function(n,i){tone(freq(n),t+i*0.22,1.4,0.3)});
+    setTimeout(function(){
+      var e=actx.state==='running'?'ligado':actx.state==='suspended'?'parado':actx.state;
+      $('ver').textContent='versão 7 · som: '+e+(mudoOn?' · modo música':'');
+    },500);
   });
 
   document.querySelector('#tk-end .hm').innerHTML=hammerHTML();
